@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tiger Mountain paragliding forecast</title>
+<style>
+:root{--bg:#f6f7f4;--fg:#1d2420;--mut:#5d6a63;--card:#fff;--line:#dde3dd;--go:#2e8b57;--mar:#d9a21b;--no:#c0392b;--na:#9aa59e}
+@media(prefers-color-scheme:dark){:root{--bg:#121714;--fg:#e8eee9;--mut:#9aa89f;--card:#1b231e;--line:#2c382f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 48px}
+.kicker{font-size:12px;letter-spacing:.12em;color:var(--mut);text-transform:uppercase}
+h1{margin:4px 0 2px;font-size:32px}
+h2{margin:32px 0 10px;font-size:18px}
+.sub{color:var(--mut)}
+select{font:inherit;padding:4px 8px;margin-top:10px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th,td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;color:var(--mut);position:sticky;left:0;background:var(--card)}
+tr:last-child td{border-bottom:0}
+.sm{font-size:12px;color:var(--mut);font-weight:400;display:block}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;color:#fff;font-weight:600;font-size:13px}
+.go{background:var(--go)}.mar{background:var(--mar);color:#1d1d1d}.no{background:var(--no)}.na{background:var(--na)}
+.arrow{display:inline-block;font-size:16px}
+.alert{background:#c0392b;color:#fff;border-radius:10px;padding:12px 16px;margin-bottom:12px}
+.note{font-size:13px;color:var(--mut);margin-top:8px}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.links{margin:0;padding-left:20px}
+pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;margin:10px 0 0}
+#err{color:var(--no)}
+</style>
+</head>
+<body>
+<main>
+<div class="kicker">Paragliding forecast</div>
+<h1 id="title">Tiger Mountain</h1>
+<div class="sub" id="sub"></div>
+<select id="launch" aria-label="Launch"></select>
+
+<h2>7-day forecast</h2>
+<div id="err"></div>
+<div id="alert" class="alert" hidden></div>
+<div class="scroll"><table id="tbl"><tbody><tr><td>Loading…</td></tr></tbody></table></div>
+<p class="note">Winds in mph · Arrows point downwind · Letters show where wind comes from · Heights MSL (925 hPa ≈ 2,500 ft, 850 hPa ≈ 5,000 ft) · Thermals are best 1–4 pm; glass-offs run from about 5 pm to sunset (none in winter) · Ratings use model wind at the selected launch and the NW Paragliding Club limits (ideal 7, max 12 mph). They are a rough guide only, not a go/no-go. Always check live conditions.</p>
+
+<h2>Live conditions and models</h2>
+<ul class="links">
+<li><a href="https://wx.nwparagliding.com/" target="_blank" rel="noopener">Tiger live stations (North Launch, South Launch, LZ)</a></li>
+<li><a href="https://forecast.nwparagliding.com/TigerLZ" target="_blank" rel="noopener">NWPG windgram (Tiger LZ)</a></li>
+<li><a href="http://wxtofly.net/v2" target="_blank" rel="noopener">wxtofly windgrams</a></li>
+<li><a href="https://a.atmos.washington.edu/mm5rt/rt/showsounding_d4.cgi?initmodel=GFS&yyyymmddhh=current_gfs&reqhr=12&loc=ps07&locname=Lake%20Sammamish,WA&latlon=47.55N,122.04W" target="_blank" rel="noopener">UW MM5 sounding, Lake Sammamish</a></li>
+</ul>
+
+<h2>Site rules (NW Paragliding Club)</h2>
+<details open><summary>Read before flying</summary>
+<ul class="links">
+<li>Max 12 mph for paragliders and mini wings (10 for speed wings, 15 for hang gliders). Ideal about 7.</li>
+<li><b>Do not fly in east winds</b> (lee side, turbulent LZ).</li>
+<li>West winds can flip the LZ wind between north and south (Squak Mtn rotor).</li>
+<li>The valley between Squak and Tiger acts as a venturi, so the wind can be stronger below launch.</li>
+<li>The LZ can be very active in summer. Fly actively until landed.</li>
+<li>USHPA membership required. Hike up or use community shuttles. Club radio 158.400.</li>
+</ul>
+<div class="note">Source: <a href="https://www.nwparagliding.com/tiger-mountain" target="_blank" rel="noopener">nwparagliding.com/tiger-mountain</a>. Check there for current rules.</div></details>
+
+<h2>Forecast discussion</h2>
+<details open><summary id="afdhead">NWS Seattle</summary><pre id="afd">Loading…</pre></details>
+</main>
+
+<script>
+// ---- CONFIG: add or edit launches here. Coordinates/directions are approximate; verify with your local club. ----
+const SITE = {
+  name: "Tiger Mountain",
+  subtitle: "Issaquah, WA",
+  nwsOffice: "SEW",
+  tz: "America/Los_Angeles",
+  // Figures from the NW Paragliding Club Tiger Mountain site page. Ranges are compass degrees the wind blows FROM.
+  launches: [
+    { name:"North Launch", lat:47.4994, lon:-122.0083, elevFt:1830, ideal:[315,360], ok:[270,22], idealTxt:"N–NW", okTxt:"W–NNE", idealMph:7, maxMph:12 },
+    { name:"South Launch", lat:47.4967, lon:-122.0106, elevFt:1680, ideal:[157,225], ok:[157,270], idealTxt:"SSE–SW", okTxt:"SSE–W", idealMph:7, maxMph:12 }
+  ],
+  eastHazard:[45,135],   // E winds: launches and LZ in the lee, severe turbulence. Hard no-fly.
+  thermal:[13,16],       // 1-4 pm
+  glassStart:17,         // 5 pm to sunset
+  gustMargin:5           // gusts above max+margin = too strong
+};
+
+const $=id=>document.getElementById(id);
+const L8=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const letter=d=>L8[Math.round(d/22.5)%16];
+const inRange=(d,[a,b])=>a<=b?(d>=a&&d<=b):(d>=a||d<=b);
+const WMO={0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",51:"Drizzle",53:"Drizzle",55:"Drizzle",56:"Freezing drizzle",57:"Freezing drizzle",61:"Rain",63:"Rain",65:"Heavy rain",66:"Freezing rain",67:"Freezing rain",71:"Snow",73:"Snow",75:"Heavy snow",77:"Snow grains",80:"Showers",81:"Showers",82:"Heavy showers",85:"Snow showers",86:"Snow showers",95:"Thunderstorm",96:"Thunderstorm",99:"Thunderstorm"};
+
+// average wind over hours using vector mean for direction, max for speed
+function agg(spd,dir,idx){
+  if(!idx.length) return null;
+  let x=0,y=0,mx=0;
+  idx.forEach(i=>{const r=dir[i]*Math.PI/180;x+=Math.sin(r);y+=Math.cos(r);mx=Math.max(mx,spd[i]);});
+  const avg=idx.reduce((s,i)=>s+spd[i],0)/idx.length;
+  return {spd:avg,gust:mx,dir:(Math.atan2(x,y)*180/Math.PI+360)%360};
+}
+const cell=w=>w?`<b>${Math.round(w.spd)}</b> <span class="arrow" style="transform:rotate(${Math.round(w.dir+180)}deg)">↑</span> ${letter(w.dir)}`:"–";
+function rate(w,rain,L,gust){
+  if(!w) return ["na","–"];
+  const east=inRange(w.dir,SITE.eastHazard);
+  if(east&&w.spd>=2) return ["no","EAST – no fly"];
+  if(rain>=2) return ["no","Wet"];
+  if(w.spd>L.maxMph||gust>L.maxMph+SITE.gustMargin) return ["no","Too strong"];
+  const ideal=inRange(w.dir,L.ideal), ok=inRange(w.dir,L.ok);
+  if(w.spd<3) return ["mar","Light"];
+  if(!ok) return ["no","Wrong dir"];
+  if(ideal&&w.spd<=9&&gust<=L.maxMph) return ["go","Good"];
+  return ["mar","Marginal"];
+}
+
+async function load(L){
+  $("err").textContent=""; $("alert").hidden=true;
+  const h="wind_speed_10m,wind_direction_10m,wind_gusts_10m,wind_speed_925hPa,wind_direction_925hPa,wind_speed_850hPa,wind_direction_850hPa,precipitation";
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}&hourly=${h}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunset&wind_speed_unit=mph&temperature_unit=fahrenheit&timezone=${encodeURIComponent(SITE.tz)}&forecast_days=7`;
+  const r=await fetch(url); if(!r.ok) throw new Error("Weather request failed ("+r.status+")");
+  const d=await r.json(), H=d.hourly, D=d.daily;
+  const rows={cond:[],hl:[],rain:[],th:[],gl:[],sTH:[],sGL:[],m25:[],m50:[]};
+  const eastDays=[];
+  D.time.forEach((day,di)=>{
+    const idx=(a,b)=>H.time.map((t,i)=>[+t.slice(11,13),t,i]).filter(([hr,t])=>t.startsWith(day)&&hr>=a&&hr<b).map(x=>x[2]);
+    const sunsetH=+D.sunset[di].slice(11,13)+(+D.sunset[di].slice(14,16)>=30?1:0);
+    const th=idx(SITE.thermal[0],SITE.thermal[1]);
+    const gl=idx(SITE.glassStart,sunsetH);
+    const lab=new Date(day+"T12:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+    rows.cond.push(`<th>${lab}<span class="sm">${WMO[D.weather_code[di]]||""}</span></th>`);
+    rows.hl.push(`<td>${Math.round(D.temperature_2m_max[di])}° ${Math.round(D.temperature_2m_min[di])}°</td>`);
+    rows.rain.push(`<td>${D.precipitation_probability_max[di]??"–"}%</td>`);
+    [[th,"th","sTH"],[gl,"gl","sGL"]].forEach(([ix,k,sk])=>{
+      const w=agg(H.wind_speed_10m,H.wind_direction_10m,ix);
+      const g=ix.length?Math.max(...ix.map(i=>H.wind_gusts_10m[i])):0;
+      const rain=ix.reduce((s,i)=>s+(H.precipitation[i]||0),0);
+      const [c,t]=rate(w,rain,L,g);
+      if(t.startsWith("EAST")) eastDays.push(lab);
+      rows[k].push(`<td><span class="pill ${c}">${t}</span></td>`);
+      rows[sk].push(`<td>${cell(w)}${w?`<span class="sm">gusts ${Math.round(g)}</span>`:""}</td>`);
+    });
+    const mid=idx(11,15);
+    rows.m25.push(`<td>${cell(agg(H.wind_speed_925hPa,H.wind_direction_925hPa,mid))}</td>`);
+    rows.m50.push(`<td>${cell(agg(H.wind_speed_850hPa,H.wind_direction_850hPa,mid))}</td>`);
+  });
+  const row=(n,a)=>`<tr><td>${n}</td>${a.join("")}</tr>`;
+  $("tbl").innerHTML=`<thead><tr><th></th>${rows.cond.join("")}</tr></thead><tbody>
+  ${row("High / Low",rows.hl)}${row("Rain chance",rows.rain)}
+  ${row("Thermal window 1–4 pm",rows.th)}${row("Glass-off 5 pm–sunset",rows.gl)}
+  ${row("Surface 1–4 pm",rows.sTH)}${row("Surface 5 pm–sunset",rows.sGL)}
+  ${row("2,500 ft (11–3)",rows.m25)}${row("5,000 ft (11–3)",rows.m50)}</tbody>`;
+  if(eastDays.length){const u=[...new Set(eastDays)];$("alert").hidden=false;
+    $("alert").innerHTML=`<b>East wind forecast: ${u.join(", ")}.</b> Do not fly Tiger in east winds. The launches and LZ are in the lee, with severe turbulence. Trees east of South Launch can mask an east wind, so check the treetops and live stations.`;}
+}
+
+async function loadAFD(){
+  try{
+    const base="https://api.weather.gov";
+    const list=await (await fetch(`${base}/products/types/AFD/locations/${SITE.nwsOffice}`)).json();
+    const p=await (await fetch(list["@graph"][0]["@id"])).json();
+    const t=new Date(p.issuanceTime).toLocaleString("en-US",{timeZone:SITE.tz,dateStyle:"medium",timeStyle:"short"});
+    $("afdhead").innerHTML=`NWS Seattle · issued ${t} PT · <a href="https://forecast.weather.gov/product.php?site=${SITE.nwsOffice}&issuedby=${SITE.nwsOffice}&product=AFD" target="_blank" rel="noopener">source</a>`;
+    $("afd").textContent=p.productText.replace(/\n(?!\n|\.|&&|\*)/g," ").replace(/ {2,}/g," ").trim();
+  }catch(e){$("afd").textContent="Could not load the forecast discussion. Use the NWS Seattle link instead.";}
+}
+
+function init(){
+  $("title").textContent=SITE.name;
+  const sel=$("launch");
+  SITE.launches.forEach((l,i)=>sel.add(new Option(l.name,i)));
+  const go=()=>{const L=SITE.launches[sel.value];
+    $("sub").textContent=`${SITE.subtitle} · ${L.name} ${L.elevFt.toLocaleString()} ft MSL · ideal wind ${L.idealTxt}, OK ${L.okTxt}, max ${L.maxMph} mph`;
+    load(L).catch(e=>{$("err").textContent=e.message;});};
+  sel.onchange=go; go(); loadAFD();
+}
+init();
+</script>
+</body>
+</html>
