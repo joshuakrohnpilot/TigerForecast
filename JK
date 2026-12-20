@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tiger Mountain · Ridgecast-style paragliding forecast</title>
+<style>
+:root{--bg:#f6f7f4;--fg:#1d2420;--mut:#5d6a63;--card:#fff;--line:#dde3dd;--go:#2e8b57;--mar:#d9a21b;--no:#c0392b;--na:#9aa59e}
+@media(prefers-color-scheme:dark){:root{--bg:#121714;--fg:#e8eee9;--mut:#9aa89f;--card:#1b231e;--line:#2c382f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 48px}
+.kicker{font-size:12px;letter-spacing:.12em;color:var(--mut);text-transform:uppercase}
+h1{margin:4px 0 2px;font-size:32px}
+h2{margin:32px 0 10px;font-size:18px}
+.sub{color:var(--mut)}
+select{font:inherit;padding:4px 8px;margin-top:10px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th,td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;color:var(--mut);position:sticky;left:0;background:var(--card)}
+tr:last-child td{border-bottom:0}
+.sm{font-size:12px;color:var(--mut);font-weight:400;display:block}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;color:#fff;font-weight:600;font-size:13px}
+.go{background:var(--go)}.mar{background:var(--mar);color:#1d1d1d}.no{background:var(--no)}.na{background:var(--na)}
+.arrow{display:inline-block;font-size:16px}
+.note{font-size:13px;color:var(--mut);margin-top:8px}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;margin:10px 0 0}
+#err{color:var(--no)}
+</style>
+</head>
+<body>
+<main>
+<div class="kicker">Paragliding forecast</div>
+<h1 id="title">Tiger Mountain</h1>
+<div class="sub" id="sub"></div>
+<select id="launch" aria-label="Launch"></select>
+
+<h2>7-day forecast</h2>
+<div id="err"></div>
+<div class="scroll"><table id="tbl"><tbody><tr><td>Loading…</td></tr></tbody></table></div>
+<p class="note">Winds in mph · Arrows point downwind · Letters show where wind comes from · Heights MSL (925 hPa ≈ 2,500 ft, 850 hPa ≈ 5,000 ft) · Morning = 9–12, Afternoon = 12–17 local.
+Ratings are a rough guide from the model's launch-level wind only, not a go/no-go decision. Always check conditions on site.</p>
+
+<h2>Forecast discussion</h2>
+<details open><summary id="afdhead">NWS Seattle</summary><pre id="afd">Loading…</pre></details>
+</main>
+
+<script>
+// ---- CONFIG: add or edit launches here. Coordinates/directions are approximate; verify with your local club. ----
+const SITE = {
+  name: "Tiger Mountain",
+  subtitle: "Issaquah, WA · Poo Poo Point",
+  nwsOffice: "SEW",
+  tz: "America/Los_Angeles",
+  launches: [
+    { name:"Chirico (West) launch", lat:47.5017, lon:-122.0053, elevFt:1760, dirs:[210,300], idealMax:14, marginalMax:18 },
+    { name:"North launch",          lat:47.5040, lon:-122.0060, elevFt:1700, dirs:[330,30],  idealMax:12, marginalMax:16 }
+  ]
+};
+// dirs = [from,to] compass range (degrees, clockwise) the wind must come from for the hill to work.
+
+const $=id=>document.getElementById(id);
+const L8=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const letter=d=>L8[Math.round(d/22.5)%16];
+const inRange=(d,[a,b])=>a<=b?(d>=a&&d<=b):(d>=a||d<=b);
+const WMO={0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",51:"Drizzle",53:"Drizzle",55:"Drizzle",56:"Freezing drizzle",57:"Freezing drizzle",61:"Rain",63:"Rain",65:"Heavy rain",66:"Freezing rain",67:"Freezing rain",71:"Snow",73:"Snow",75:"Heavy snow",77:"Snow grains",80:"Showers",81:"Showers",82:"Heavy showers",85:"Snow showers",86:"Snow showers",95:"Thunderstorm",96:"Thunderstorm",99:"Thunderstorm"};
+
+// average wind over hours using vector mean for direction, max for speed
+function agg(spd,dir,idx){
+  if(!idx.length) return null;
+  let x=0,y=0,mx=0;
+  idx.forEach(i=>{const r=dir[i]*Math.PI/180;x+=Math.sin(r);y+=Math.cos(r);mx=Math.max(mx,spd[i]);});
+  const avg=idx.reduce((s,i)=>s+spd[i],0)/idx.length;
+  return {spd:avg,gust:mx,dir:(Math.atan2(x,y)*180/Math.PI+360)%360};
+}
+const cell=w=>w?`<b>${Math.round(w.spd)}</b> <span class="arrow" style="transform:rotate(${Math.round(w.dir+180)}deg)">↑</span> ${letter(w.dir)}`:"–";
+function rate(w,rain,L,gustMax){
+  if(!w) return ["na","–"];
+  if(rain>=2) return ["no","Wet"]; // mm in window
+  const ok=inRange(w.dir,L.dirs);
+  if(w.spd>L.marginalMax||gustMax>L.marginalMax+8) return ["no","Too strong"];
+  if(w.spd<3) return ["mar","Light"];
+  if(!ok) return ["no","Wrong dir"];
+  if(w.spd<=L.idealMax&&gustMax<=L.idealMax+8) return ["go","Good"];
+  return ["mar","Marginal"];
+}
+
+async function load(L){
+  $("err").textContent="";
+  const h="wind_speed_10m,wind_direction_10m,wind_gusts_10m,wind_speed_925hPa,wind_direction_925hPa,wind_speed_850hPa,wind_direction_850hPa,precipitation";
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}&hourly=${h}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&wind_speed_unit=mph&temperature_unit=fahrenheit&timezone=${encodeURIComponent(SITE.tz)}&forecast_days=7`;
+  const r=await fetch(url); if(!r.ok) throw new Error("Weather request failed ("+r.status+")");
+  const d=await r.json(), H=d.hourly, D=d.daily;
+  const rows={cond:[],hl:[],rain:[],am:[],pm:[],sAM:[],sPM:[],m25:[],m50:[]};
+  D.time.forEach((day,di)=>{
+    const idx=h=>H.time.map((t,i)=>[t,i]).filter(([t])=>t.startsWith(day)&&+t.slice(11,13)>=h[0]&&+t.slice(11,13)<h[1]).map(x=>x[1]);
+    const am=idx([9,12]),pm=idx([12,17]);
+    const lab=new Date(day+"T12:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+    rows.cond.push(`<th>${lab}<span class="sm">${WMO[D.weather_code[di]]||""}</span></th>`);
+    rows.hl.push(`<td>${Math.round(D.temperature_2m_max[di])}° ${Math.round(D.temperature_2m_min[di])}°</td>`);
+    rows.rain.push(`<td>${D.precipitation_probability_max[di]??"–"}%</td>`);
+    [[am,"am","sAM"],[pm,"pm","sPM"]].forEach(([ix,k,sk])=>{
+      const w=agg(H.wind_speed_10m,H.wind_direction_10m,ix);
+      const g=ix.length?Math.max(...ix.map(i=>H.wind_gusts_10m[i])):0;
+      const rain=ix.reduce((s,i)=>s+(H.precipitation[i]||0),0);
+      const [c,t]=rate(w,rain,L,g);
+      rows[k].push(`<td><span class="pill ${c}">${t}</span></td>`);
+      rows[sk].push(`<td>${cell(w)}${w?`<span class="sm">gusts ${Math.round(g)}</span>`:""}</td>`);
+    });
+    const mid=idx([11,15]);
+    rows.m25.push(`<td>${cell(agg(H.wind_speed_925hPa,H.wind_direction_925hPa,mid))}</td>`);
+    rows.m50.push(`<td>${cell(agg(H.wind_speed_850hPa,H.wind_direction_850hPa,mid))}</td>`);
+  });
+  const row=(n,a)=>`<tr><td>${n}</td>${a.join("")}</tr>`;
+  $("tbl").innerHTML=`<thead><tr><th></th>${rows.cond.join("")}</tr></thead><tbody>
+  ${row("High / Low",rows.hl)}${row("Rain chance",rows.rain)}
+  ${row("Morning flyability",rows.am)}${row("Afternoon flyability",rows.pm)}
+  ${row("Surface AM",rows.sAM)}${row("Surface PM",rows.sPM)}
+  ${row("2,500 ft (midday)",rows.m25)}${row("5,000 ft (midday)",rows.m50)}</tbody>`;
+  // 'cond' row is the header; its th cells contain the first column blank
+}
+
+async function loadAFD(){
+  try{
+    const base="https://api.weather.gov";
+    const list=await (await fetch(`${base}/products/types/AFD/locations/${SITE.nwsOffice}`)).json();
+    const p=await (await fetch(list["@graph"][0]["@id"])).json();
+    const t=new Date(p.issuanceTime).toLocaleString("en-US",{timeZone:SITE.tz,dateStyle:"medium",timeStyle:"short"});
+    $("afdhead").innerHTML=`NWS Seattle · issued ${t} PT · <a href="https://forecast.weather.gov/product.php?site=${SITE.nwsOffice}&issuedby=${SITE.nwsOffice}&product=AFD" target="_blank" rel="noopener">source</a>`;
+    $("afd").textContent=p.productText.replace(/\n(?!\n|\.|&&|\*)/g," ").replace(/ {2,}/g," ").trim();
+  }catch(e){$("afd").textContent="Could not load the forecast discussion. Use the NWS Seattle link instead.";}
+}
+
+function init(){
+  $("title").textContent=SITE.name;
+  const sel=$("launch");
+  SITE.launches.forEach((l,i)=>sel.add(new Option(l.name,i)));
+  const go=()=>{const L=SITE.launches[sel.value];
+    $("sub").textContent=`${SITE.subtitle} · ${L.name} ${L.elevFt.toLocaleString()} ft MSL · flyable wind from ${L.dirs[0]}°–${L.dirs[1]}°`;
+    load(L).catch(e=>{$("err").textContent=e.message;});};
+  sel.onchange=go; go(); loadAFD();
+}
+init();
+</script>
+</body>
+</html>
